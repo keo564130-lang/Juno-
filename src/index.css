@@ -162,11 +162,17 @@ body {
   justify-content: space-around;
   padding: 10px 0;
   width: calc(100% - 32px);
-  margin: 0 auto max(8px, calc(var(--safe-bottom) - 12px)) auto;
+  margin: 0 auto 8px auto;
   border-radius: 16px;
   z-index: 10;
   box-shadow: 0 4px 20px rgba(0,0,0,0.08);
   transition: var(--transition);
+}
+
+@media (display-mode: standalone) {
+  .nav-container {
+    margin-bottom: 20px;
+  }
 }
 
 .nav-item {
@@ -549,9 +555,15 @@ button {
   align-items: center;
   padding: 10px 14px;
   border-radius: 16px;
-  margin: 0 16px max(8px, calc(var(--safe-bottom) - 12px)) 16px;
+  margin: 0 16px 8px 16px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
   transition: var(--transition);
+}
+
+@media (display-mode: standalone) {
+  .chat-input-form {
+    margin-bottom: 20px;
+  }
 }
 
 @media (min-width: 769px) {
