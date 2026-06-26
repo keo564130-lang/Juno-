@@ -55,7 +55,7 @@ async function syncOutbox(): Promise<void> {
           created_at: payload.created_at,
         });
 
-        if (error) throw error;
+        if (error && error.code !== '23505') throw error;
 
         // Mark local post as synced
         await db.posts.update(payload.id, { sync_status: 'synced' });
@@ -71,7 +71,7 @@ async function syncOutbox(): Promise<void> {
           created_at: payload.created_at,
         });
 
-        if (error) throw error;
+        if (error && error.code !== '23505') throw error;
 
         // Mark local message as synced
         await db.messages.update(payload.id, { sync_status: 'synced' });
@@ -85,7 +85,7 @@ async function syncOutbox(): Promise<void> {
           created_at: payload.created_at,
         });
 
-        if (error) throw error;
+        if (error && error.code !== '23505') throw error;
       }
 
       else if (type === 'update_profile') {
@@ -93,10 +93,10 @@ async function syncOutbox(): Promise<void> {
           id: payload.id,
           username: payload.username,
           avatar_url: payload.avatar_url,
-          updated_at: payload.updated_at,
+          updated_at: new Date(payload.updated_at).toISOString(),
         });
 
-        if (error) throw error;
+        if (error && error.code !== '23505') throw error;
       }
 
       // Delete from outbox on successful sync
