@@ -508,15 +508,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
           {/* Footer input */}
           <form
             onSubmit={handleSendMessage}
-            style={{
-              padding: '12px 16px',
-              borderTop: '1px solid var(--border)',
-              backgroundColor: 'var(--bg-secondary)',
-              display: 'flex',
-              gap: '8px',
-              alignItems: 'center',
-              paddingBottom: 'calc(26px + var(--safe-bottom))',
-            }}
+            className="chat-input-form"
           >
             <input
               type="text"
