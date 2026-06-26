@@ -7,7 +7,6 @@ import {
   Send,
   Clock,
   Check,
-  Plus,
   ArrowLeft,
   Users,
   Radio,
