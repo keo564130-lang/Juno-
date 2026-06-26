@@ -579,3 +579,34 @@ button {
     box-shadow: none;
   }
 }
+
+/* Chat and Contact Item Cards */
+.chat-item-card, .contact-item-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background-color: var(--bg-secondary);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: var(--transition);
+  box-shadow: var(--card-shadow);
+  margin-bottom: 12px;
+  text-decoration: none;
+}
+
+.chat-item-card:hover, .contact-item-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.chat-item-card.active {
+  background-color: var(--accent-light);
+  border-color: var(--accent);
+}
+
+.chats-list {
+  padding: 16px;
+  background-color: var(--bg-primary);
+}

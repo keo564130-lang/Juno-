@@ -280,7 +280,7 @@ function App() {
       case 'settings':
         return 'Настройки';
       default:
-        return 'Antigravity';
+        return 'Juno!';
     }
   };
 
@@ -300,7 +300,7 @@ function App() {
               WebkitTextFillColor: 'transparent',
               marginBottom: '6px'
             }}>
-              Antigravity Social
+              Juno!
             </h1>
             <p style={{ color: 'var(--text-secondary)', fontSize: '13px' }}>
               Офлайн-первая социальная сеть с поддержкой Mesh-синхронизации

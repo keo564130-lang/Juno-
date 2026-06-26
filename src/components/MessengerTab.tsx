@@ -241,11 +241,11 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
           display: 'flex',
           flexDirection: 'column',
           borderRight: '1px solid var(--border)',
-          backgroundColor: 'var(--bg-secondary)',
+          backgroundColor: 'var(--bg-primary)',
           height: '100%',
         }}
       >
-        <div style={{ padding: '16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <h2 style={{ fontSize: '20px', margin: 0, fontWeight: '800', color: 'var(--text-primary)' }}>Сообщения</h2>
             <button
@@ -326,16 +326,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
                 <div
                   key={chat.id}
                   onClick={() => setActiveChatId(chat.id)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '14px 16px',
-                    borderBottom: '1px solid var(--border)',
-                    cursor: 'pointer',
-                    backgroundColor: activeChatId === chat.id ? 'var(--accent-light)' : 'transparent',
-                    transition: 'var(--transition)',
-                  }}
+                  className={`chat-item-card ${activeChatId === chat.id ? 'active' : ''}`}
                 >
                   <div
                     style={{
@@ -370,16 +361,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
                 <div
                   key={profile.id}
                   onClick={() => handleStartContactChat(profile)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '14px 16px',
-                    borderBottom: '1px solid var(--border)',
-                    cursor: 'pointer',
-                    transition: 'var(--transition)',
-                  }}
-                  className="contact-item"
+                  className="contact-item-card"
                 >
                   <div
                     style={{

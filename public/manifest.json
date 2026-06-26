@@ -1,11 +1,11 @@
 {
-  "name": "Antigravity Social Network",
-  "short_name": "Antigravity",
+  "name": "Juno! Social Network",
+  "short_name": "Juno!",
   "description": "Offline-first social network with local P2P mesh sync.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#007aff",
+  "background_color": "#f4f3ec",
+  "theme_color": "#556b2f",
   "orientation": "portrait-primary",
   "icons": [
     {
