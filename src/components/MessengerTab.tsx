@@ -18,9 +18,16 @@ import {
 interface MessengerTabProps {
   activeChatId: string | null;
   setActiveChatId: (id: string | null) => void;
+  showCreateModal: boolean;
+  setShowCreateModal: (show: boolean) => void;
 }
 
-export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setActiveChatId }) => {
+export const MessengerTab: React.FC<MessengerTabProps> = ({ 
+  activeChatId, 
+  setActiveChatId,
+  showCreateModal,
+  setShowCreateModal
+}) => {
   const [chats, setChats] = useState<Chat[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -31,7 +38,6 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
   const [searchQuery, setSearchQuery] = useState('');
 
   // Chat creation state
-  const [showCreateModal, setShowCreateModal] = useState(false);
   const [newChatName, setNewChatName] = useState('');
   const [newChatType, setNewChatType] = useState<'direct' | 'group' | 'channel'>('direct');
   
@@ -246,26 +252,6 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
         }}
       >
         <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: '20px', margin: 0, fontWeight: '800', color: 'var(--text-primary)' }}>Сообщения</h2>
-            <button
-              onClick={() => setShowCreateModal(true)}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                backgroundColor: 'var(--accent-light)',
-                color: 'var(--accent)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-              title="Создать группу/канал"
-            >
-              <Plus size={18} />
-            </button>
-          </div>
-
           {/* Sub-tab Switcher: Chats vs Contacts */}
           <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', paddingBottom: '4px' }}>
             <button

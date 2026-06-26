@@ -36,6 +36,9 @@ function App() {
   const [postContent, setPostContent] = useState('');
   const [postImageUrl, setPostImageUrl] = useState('');
 
+  // Chat Creator Modal state
+  const [showCreateChatModal, setShowCreateChatModal] = useState(false);
+
   // Welcome Screen Forms State
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'guest'>('login');
   const [emailInput, setEmailInput] = useState('');
@@ -263,7 +266,14 @@ function App() {
       case 'feed':
         return <FeedTab />;
       case 'messenger':
-        return <MessengerTab activeChatId={activeChatId} setActiveChatId={setActiveChatId} />;
+        return (
+          <MessengerTab 
+            activeChatId={activeChatId} 
+            setActiveChatId={setActiveChatId} 
+            showCreateModal={showCreateChatModal}
+            setShowCreateModal={setShowCreateChatModal}
+          />
+        );
       case 'settings':
         return <SettingsTab />;
       default:
@@ -276,9 +286,9 @@ function App() {
       case 'feed':
         return 'Лента';
       case 'messenger':
-        return 'Мессенджер';
+        return 'Чаты';
       case 'settings':
-        return 'Настройки';
+        return 'Другое';
       default:
         return 'Juno!';
     }
@@ -463,6 +473,25 @@ function App() {
                   justifyContent: 'center',
                 }}
                 title="Написать пост"
+              >
+                <Plus size={18} />
+              </button>
+            )}
+
+            {activeTab === 'messenger' && !activeChatId && (
+              <button
+                onClick={() => setShowCreateChatModal(true)}
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--accent-light)',
+                  color: 'var(--accent)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+                title="Создать группу/канал"
               >
                 <Plus size={18} />
               </button>

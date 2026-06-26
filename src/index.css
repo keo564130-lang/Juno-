@@ -587,7 +587,7 @@ button {
   gap: 12px;
   padding: 14px 16px;
   background-color: var(--bg-secondary);
-  border-radius: var(--radius-md);
+  border-radius: 20px;
   border: 1px solid var(--border);
   cursor: pointer;
   transition: var(--transition);
