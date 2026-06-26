@@ -232,7 +232,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
   );
 
   return (
-    <div style={{ display: 'flex', height: '100%', overflow: 'hidden', position: 'relative' }}>
+    <div style={{ display: 'flex', flex: 1, overflow: 'hidden', position: 'relative' }}>
       
       {/* Sidebar List */}
       <div
@@ -409,7 +409,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
 
       {/* Chat Room */}
       {activeChatId && activeChat ? (
-        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', backgroundColor: 'var(--bg-primary)' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, backgroundColor: 'var(--bg-primary)' }}>
           {/* Header */}
           <div
             style={{
