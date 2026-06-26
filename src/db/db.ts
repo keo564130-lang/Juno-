@@ -74,3 +74,21 @@ export function generateUUID(): string {
     return v.toString(16);
   });
 }
+
+// Pre-populate mock profiles for testing offline contacts list
+export async function initMockProfiles() {
+  const count = await db.profiles.count();
+  if (count === 0) {
+    await db.profiles.bulkAdd([
+      { id: '11111111-1111-1111-1111-111111111111', username: 'Алексей', updated_at: Date.now() },
+      { id: '22222222-2222-2222-2222-222222222222', username: 'Мария', updated_at: Date.now() },
+      { id: '33333333-3333-3333-3333-333333333333', username: 'Дмитрий', updated_at: Date.now() },
+      { id: '44444444-4444-4444-4444-444444444444', username: 'Елена', updated_at: Date.now() },
+      { id: '55555555-5555-5555-5555-555555555555', username: 'Администратор', updated_at: Date.now() },
+    ]);
+  }
+}
+
+// Trigger initialization
+initMockProfiles().catch(console.error);
+

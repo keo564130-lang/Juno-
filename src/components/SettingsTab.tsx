@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { db, generateUUID } from '../db/db';
+import { db } from '../db/db';
 import { getLocalSession, saveLocalSession, clearLocalSession, isMockMode } from '../db/supabaseClient';
 import { runSync } from '../db/syncEngine';
 import { P2PSyncSession } from '../db/webrtcSync';
@@ -32,7 +32,7 @@ export const SettingsTab: React.FC = () => {
 
   // WebRTC P2P Sync State
   const [p2pSession, setP2pSession] = useState<P2PSyncSession | null>(null);
-  const [p2pState, setP2pState] = useState('Disconnected');
+  const [p2pState, setP2pState] = useState('Отключено');
   const [p2pLog, setP2pLog] = useState('');
   const [sdpOffer, setSdpOffer] = useState('');
   const [sdpAnswer, setSdpAnswer] = useState('');
@@ -57,9 +57,8 @@ export const SettingsTab: React.FC = () => {
     setIsSimulatedOffline(val);
     localStorage.setItem('simulated_offline', String(val));
     
-    // Override navigator.onLine behavior programmatically for our app
+    // Trigger offline/online events for SyncEngine
     if (val) {
-      // Simulate going offline by triggering offline event
       window.dispatchEvent(new Event('offline'));
     } else {
       window.dispatchEvent(new Event('online'));
@@ -73,7 +72,7 @@ export const SettingsTab: React.FC = () => {
     if (!username.trim()) return;
 
     const guestSession = {
-      id: generateUUID(),
+      id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(),
       username: username.trim(),
       isOnline: false,
     };
@@ -81,7 +80,6 @@ export const SettingsTab: React.FC = () => {
     saveLocalSession(guestSession);
     setCurrentUser(guestSession);
     
-    // Write profile to Dexie
     db.profiles.put({
       id: guestSession.id,
       username: guestSession.username,
@@ -102,56 +100,26 @@ export const SettingsTab: React.FC = () => {
         return;
       }
 
-      // Offline fallback register if offline or mock mode
-      if (isMockMode || !navigator.onLine || isSimulatedOffline) {
-        const localSession = {
-          id: generateUUID(),
-          username: username.trim(),
-          email: email.trim(),
-          isOnline: false,
-        };
-
-        saveLocalSession(localSession);
-        setCurrentUser(localSession);
-        
-        await db.profiles.put({
-          id: localSession.id,
-          username: localSession.username,
-          updated_at: Date.now(),
-        });
-
-        // Enqueue profile update in outbox
-        await db.outbox.put({
-          type: 'update_profile',
-          payload: { id: localSession.id, username: localSession.username, updated_at: Date.now() },
-          created_at: Date.now(),
-        });
-
-        return;
-      }
-
-      // Online logic (simulated for clean UX or if using Supabase client)
-      // Supabase email signup would go here, we make a local account and register sync
-      const remoteId = generateUUID();
-      const onlineSession = {
-        id: remoteId,
+      const localId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString();
+      const session = {
+        id: localId,
         username: username.trim(),
         email: email.trim(),
-        isOnline: true,
+        isOnline: !isSimulatedOffline && navigator.onLine,
       };
 
-      saveLocalSession(onlineSession);
-      setCurrentUser(onlineSession);
-
+      saveLocalSession(session);
+      setCurrentUser(session);
+      
       await db.profiles.put({
-        id: remoteId,
+        id: localId,
         username: username.trim(),
         updated_at: Date.now(),
       });
 
       await db.outbox.put({
         type: 'update_profile',
-        payload: { id: remoteId, username: username.trim(), updated_at: Date.now() },
+        payload: { id: localId, username: username.trim(), updated_at: Date.now() },
         created_at: Date.now(),
       });
 
@@ -163,24 +131,21 @@ export const SettingsTab: React.FC = () => {
         return;
       }
 
-      // Find user locally first (to support login offline)
       const localProfile = await db.profiles.filter(p => p.username.toLowerCase() === email.toLowerCase()).first();
-      
-      const loggedId = localProfile ? localProfile.id : generateUUID();
-      const loginSession = {
-        id: loggedId,
+      const session = {
+        id: localProfile ? localProfile.id : (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString()),
         username: localProfile ? localProfile.username : email.split('@')[0],
         email: email.includes('@') ? email : undefined,
         isOnline: !isSimulatedOffline && navigator.onLine,
       };
 
-      saveLocalSession(loginSession);
-      setCurrentUser(loginSession);
+      saveLocalSession(session);
+      setCurrentUser(session);
       
       if (!localProfile) {
         await db.profiles.put({
-          id: loggedId,
-          username: loginSession.username,
+          id: session.id,
+          username: session.username,
           updated_at: Date.now(),
         });
       }
@@ -215,11 +180,33 @@ export const SettingsTab: React.FC = () => {
         setQrAuthScannedText('');
         setAuthError('');
       } else {
-        setAuthError('Неверный формат QR-кода авторизации');
+        setAuthError('Неверный формат кода');
       }
     } catch (e) {
-      setAuthError('Ошибка парсинга QR-кода');
+      setAuthError('Неверный код авторизации');
     }
+  };
+
+  // WebRTC translation state mapper
+  const translateP2pState = (state: string) => {
+    if (state.includes('Gathering')) return 'Создание кода подключения...';
+    if (state.includes('Scan this QR code')) return 'Код создан. Покажите его Устройству Б';
+    if (state.includes('Processing')) return 'Обработка данных...';
+    if (state.includes('Accepted')) return 'Код принят. Покажите ответный код Устройству А';
+    if (state.includes('Connecting')) return 'Соединение...';
+    if (state.includes('Connected')) return 'Подключено! Обмен данными...';
+    if (state.includes('Disconnected')) return 'Отключено';
+    return state;
+  };
+
+  const translateP2pLog = (log: string) => {
+    if (log.includes('Synchronized')) {
+      return log
+        .replace('Synchronized:', 'Синхронизировано:')
+        .replace('posts', 'новостей')
+        .replace('messages', 'сообщений');
+    }
+    return log;
   };
 
   // WebRTC P2P Sync operations
@@ -236,7 +223,7 @@ export const SettingsTab: React.FC = () => {
 
   const startP2pClient = () => {
     setActiveP2pMode('client');
-    setP2pState('Waiting for SDP Offer...');
+    setP2pState('Ожидание кода от Устройства А...');
     const session = new P2PSyncSession(
       (state) => setP2pState(state),
       (log) => setP2pLog(log)
@@ -250,9 +237,9 @@ export const SettingsTab: React.FC = () => {
       const answer = await p2pSession.receiveOffer(sdpToInput);
       setSdpAnswer(answer);
       setSdpToInput('');
-      setP2pState('Offer applied. Scan Answer QR code on Host device.');
+      setP2pState('Код принят. Сканируйте ответный код на Устройстве А.');
     } catch (e) {
-      setP2pState('Error reading SDP offer.');
+      setP2pState('Ошибка чтения кода приглашения.');
     }
   };
 
@@ -261,9 +248,9 @@ export const SettingsTab: React.FC = () => {
     try {
       await p2pSession.receiveAnswer(sdpToInput);
       setSdpToInput('');
-      setP2pState('Answer applied. Connecting...');
+      setP2pState('Соединение...');
     } catch (e) {
-      setP2pState('Error reading SDP answer.');
+      setP2pState('Ошибка чтения ответного кода.');
     }
   };
 
@@ -274,7 +261,7 @@ export const SettingsTab: React.FC = () => {
     setSdpAnswer('');
     setSdpToInput('');
     setActiveP2pMode('none');
-    setP2pState('Disconnected');
+    setP2pState('Отключено');
   };
 
   return (
@@ -298,23 +285,23 @@ export const SettingsTab: React.FC = () => {
             <User size={24} />
           </div>
           <div>
-            <h2 style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>Мой профиль</h2>
+            <h2 style={{ fontSize: '18px', fontWeight: '800', margin: 0 }}>Мой профиль</h2>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-              {currentUser ? `Вход выполнен как: @${currentUser.username}` : 'Требуется авторизация'}
+              {currentUser ? `Вы вошли как: @${currentUser.username}` : 'Вход не выполнен'}
             </p>
           </div>
         </div>
 
         {currentUser ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div style={{ padding: '12px', backgroundColor: 'var(--bg-primary)', borderRadius: '12px', fontSize: '14px' }}>
+            <div style={{ padding: '12px', backgroundColor: 'var(--bg-primary)', borderRadius: '12px', fontSize: '14px', border: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Имя:</span>
-                <span style={{ fontWeight: '600' }}>{currentUser.username}</span>
+                <span style={{ color: 'var(--text-secondary)' }}>Имя в сети:</span>
+                <span style={{ fontWeight: '700' }}>{currentUser.username}</span>
               </div>
               {currentUser.email && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>Email:</span>
+                  <span style={{ color: 'var(--text-secondary)' }}>Почта:</span>
                   <span>{currentUser.email}</span>
                 </div>
               )}
@@ -331,12 +318,12 @@ export const SettingsTab: React.FC = () => {
                 style={{ flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '10px' }}
               >
                 <QrCode size={16} style={{ marginRight: '6px' }} />
-                QR-Авторизация
+                Код входа
               </button>
               <button
                 className="btn-primary"
                 onClick={handleLogout}
-                style={{ backgroundColor: 'var(--danger)', flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '10px' }}
+                style={{ backgroundColor: 'var(--danger)', flex: 1, padding: '8px 12px', fontSize: '13px', borderRadius: '10px', boxShadow: 'none' }}
               >
                 <LogOut size={16} style={{ marginRight: '6px' }} />
                 Выйти
@@ -345,8 +332,8 @@ export const SettingsTab: React.FC = () => {
 
             {showQrAuthCode && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginTop: '12px', padding: '16px', border: '1px dashed var(--border)', borderRadius: '12px' }}>
-                <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  Отсканируйте этот код с другого устройства, чтобы войти в этот аккаунт.
+                <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                  Покажите этот код другому своему устройству (например, компьютеру), чтобы мгновенно войти в ваш профиль на нем.
                 </p>
                 <QRCodeSVG
                   value={JSON.stringify({ action: 'login', id: currentUser.id, username: currentUser.username })}
@@ -362,25 +349,19 @@ export const SettingsTab: React.FC = () => {
               <button
                 onClick={() => setAuthMode('login')}
                 style={{
-                  flex: 1,
-                  padding: '8px',
-                  background: 'none',
+                  flex: 1, padding: '8px', background: 'none',
                   color: authMode === 'login' ? 'var(--accent)' : 'var(--text-secondary)',
                   borderBottom: authMode === 'login' ? '2px solid var(--accent)' : 'none',
-                  fontWeight: authMode === 'login' ? 'bold' : 'normal',
                 }}
               >
-                Вход
+                Войти
               </button>
               <button
                 onClick={() => setAuthMode('register')}
                 style={{
-                  flex: 1,
-                  padding: '8px',
-                  background: 'none',
+                  flex: 1, padding: '8px', background: 'none',
                   color: authMode === 'register' ? 'var(--accent)' : 'var(--text-secondary)',
                   borderBottom: authMode === 'register' ? '2px solid var(--accent)' : 'none',
-                  fontWeight: authMode === 'register' ? 'bold' : 'normal',
                 }}
               >
                 Регистрация
@@ -388,38 +369,35 @@ export const SettingsTab: React.FC = () => {
               <button
                 onClick={() => setAuthMode('guest')}
                 style={{
-                  flex: 1,
-                  padding: '8px',
-                  background: 'none',
+                  flex: 1, padding: '8px', background: 'none',
                   color: authMode === 'guest' ? 'var(--accent)' : 'var(--text-secondary)',
                   borderBottom: authMode === 'guest' ? '2px solid var(--accent)' : 'none',
-                  fontWeight: authMode === 'guest' ? 'bold' : 'normal',
                 }}
               >
-                Офлайн Гость
+                Гость (Офлайн)
               </button>
             </div>
 
             {authError && (
-              <div style={{ color: 'var(--danger)', fontSize: '13px', padding: '8px 12px', backgroundColor: 'rgba(255, 59, 48, 0.1)', borderRadius: '8px', marginBottom: '12px' }}>
+              <div style={{ color: 'var(--danger)', fontSize: '13px', padding: '8px 12px', backgroundColor: 'rgba(178, 59, 59, 0.1)', borderRadius: '8px', marginBottom: '12px' }}>
                 {authError}
               </div>
             )}
 
             {authMode === 'guest' ? (
               <form onSubmit={handleGuestLogin} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                  Вход без интернета. Создается локальный профиль. Вы сможете создавать посты и писать сообщения локально, а затем синхронизировать их.
+                <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                  Создает локальный профиль без интернета. Вы сможете пользоваться всеми функциями локально.
                 </p>
                 <input
                   type="text"
-                  placeholder="Ваш никнейм (например, Ivan)"
+                  placeholder="Ваше имя (например, Алексей)"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   required
                 />
                 <button type="submit" className="btn-primary">
-                  Начать пользоваться офлайн
+                  Начать работу офлайн
                 </button>
               </form>
             ) : (
@@ -427,7 +405,7 @@ export const SettingsTab: React.FC = () => {
                 {authMode === 'register' && (
                   <input
                     type="text"
-                    placeholder="Имя пользователя (Никнейм)"
+                    placeholder="Придумайте никнейм"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     required
@@ -435,7 +413,7 @@ export const SettingsTab: React.FC = () => {
                 )}
                 <input
                   type="text"
-                  placeholder={authMode === 'register' ? 'Электронная почта' : 'Email или Никнейм'}
+                  placeholder={authMode === 'register' ? 'Почта (Email)' : 'Имя или Почта'}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -451,16 +429,15 @@ export const SettingsTab: React.FC = () => {
                   {authMode === 'register' ? 'Зарегистрироваться' : 'Войти'}
                 </button>
 
-                {/* QR Scan Login helper */}
                 {authMode === 'login' && (
                   <div style={{ borderTop: '1px solid var(--border)', paddingTop: '12px', marginTop: '4px' }}>
                     <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', textAlign: 'center' }}>
-                      Или вставьте код QR-авторизации с другого устройства:
+                      Вставьте код авторизации с телефона:
                     </p>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <input
                         type="text"
-                        placeholder="Вставьте JSON-код QR-авторизации..."
+                        placeholder="Код авторизации..."
                         value={qrAuthScannedText}
                         onChange={(e) => setQrAuthScannedText(e.target.value)}
                         style={{ padding: '8px 12px', fontSize: '12px' }}
@@ -486,26 +463,26 @@ export const SettingsTab: React.FC = () => {
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
           <Settings size={20} style={{ color: 'var(--accent)' }} />
-          <h2 style={{ fontSize: '17px', fontWeight: '700', margin: 0 }}>Настройки сети</h2>
+          <h2 style={{ fontSize: '17px', fontWeight: '800', margin: 0 }}>Режим интернета</h2>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Supabase status */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', backgroundColor: 'var(--bg-primary)', borderRadius: '10px', fontSize: '13px' }}>
-            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', backgroundColor: 'var(--bg-primary)', borderRadius: '10px', fontSize: '13px', border: '1px solid var(--border)' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-secondary)' }}>
               <Database size={16} />
-              База Supabase:
+              Соединение с сервером:
             </span>
             <span style={{ fontWeight: 'bold', color: isMockMode ? 'var(--warning)' : 'var(--success)' }}>
-              {isMockMode ? 'Локальный режим (Mock)' : 'Подключено к серверу'}
+              {isMockMode ? 'Локальный демо-режим' : 'База данных подключена'}
             </span>
           </div>
 
           {/* Simulated Offline Toggle */}
-          <label style={{ display: 'flex', alignItems: 'center', justifySelf: 'space-between', padding: '10px', backgroundColor: 'var(--bg-primary)', borderRadius: '10px', cursor: 'pointer' }}>
+          <label style={{ display: 'flex', alignItems: 'center', justifySelf: 'space-between', padding: '10px', backgroundColor: 'var(--bg-primary)', borderRadius: '10px', cursor: 'pointer', border: '1px solid var(--border)' }}>
             <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
               {isSimulatedOffline ? <WifiOff size={16} style={{ color: 'var(--danger)' }} /> : <Wifi size={16} style={{ color: 'var(--success)' }} />}
-              Имитировать офлайн (Выключить интернет):
+              Имитировать отсутствие интернета:
             </span>
             <input
               type="checkbox"
@@ -521,76 +498,76 @@ export const SettingsTab: React.FC = () => {
       <div className="card">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
           <Smartphone size={20} style={{ color: 'var(--accent)' }} />
-          <h2 style={{ fontSize: '17px', fontWeight: '700', margin: 0 }}>Mesh-сети (Локальный P2P Синг)</h2>
+          <h2 style={{ fontSize: '17px', fontWeight: '800', margin: 0 }}>Связь с соседом (Без интернета)</h2>
         </div>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-          Синхронизируйте посты и сообщения напрямую с устройством соседа без подключения к интернету через WebRTC.
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px', lineHeight: '1.4' }}>
+          Передавайте посты и сообщения напрямую другому человеку рядом, если у вас обоих нет интернета.
         </p>
 
         {activeP2pMode === 'none' ? (
           <div style={{ display: 'flex', gap: '10px' }}>
-            <button className="btn-primary" onClick={startP2pHost} style={{ flex: 1, fontSize: '13px', padding: '10px' }}>
-              Быть Хостом
+            <button className="btn-primary" onClick={startP2pHost} style={{ flex: 1, fontSize: '13px', padding: '10px', boxShadow: 'none' }}>
+              Дать приглашение (Устройство А)
             </button>
             <button className="btn-secondary" onClick={startP2pClient} style={{ flex: 1, fontSize: '13px', padding: '10px' }}>
-              Быть Клиентом
+              Принять приглашение (Устройство Б)
             </button>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '12px', border: '1px dashed var(--border)', borderRadius: '12px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '14px', border: '1px dashed var(--border)', borderRadius: '14px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ fontSize: '13px', fontWeight: 'bold' }}>
-                Роль: {activeP2pMode === 'host' ? 'Хост (Устройство А)' : 'Клиент (Устройство Б)'}
+                Роль: {activeP2pMode === 'host' ? 'Устройство А' : 'Устройство Б'}
               </span>
               <button onClick={cancelP2p} style={{ background: 'none', color: 'var(--danger)', fontSize: '13px' }}>
                 Отмена
               </button>
             </div>
 
-            <div style={{ fontSize: '12px', padding: '6px 10px', backgroundColor: 'var(--bg-primary)', borderRadius: '8px', color: 'var(--accent)', fontWeight: 'bold' }}>
-              Статус: {p2pState}
+            <div style={{ fontSize: '12px', padding: '8px 12px', backgroundColor: 'var(--bg-primary)', borderRadius: '8px', color: 'var(--accent)', fontWeight: 'bold', border: '1px solid var(--border)' }}>
+              Статус: {translateP2pState(p2pState)}
             </div>
 
             {p2pLog && (
-              <div style={{ fontSize: '12px', padding: '6px 10px', backgroundColor: 'rgba(52,199,89,0.1)', color: 'var(--success)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ fontSize: '12px', padding: '8px 12px', backgroundColor: 'rgba(85,139,47,0.1)', color: 'var(--success)', borderRadius: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <CheckCircle size={14} />
-                {p2pLog}
+                {translateP2pLog(p2pLog)}
               </div>
             )}
 
             {/* Host Section */}
             {activeP2pMode === 'host' && sdpOffer && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  Шаг 1: Пусть другое устройство отсканирует этот QR-код (или вставит скопированный токен).
+                <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                  Шаг 1: Пусть Устройство Б отсканирует этот код (или вставит скопированный токен).
                 </p>
-                <QRCodeSVG value={sdpOffer} size={200} />
+                <QRCodeSVG value={sdpOffer} size={180} />
                 <button
                   type="button"
                   className="btn-secondary"
                   onClick={() => {
                     navigator.clipboard.writeText(sdpOffer);
-                    alert('Токен скопирован в буфер обмена!');
+                    alert('Токен приглашения скопирован в буфер обмена!');
                   }}
                   style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Copy size={12} />
-                  Копировать Offer токен
+                  Копировать код приглашения
                 </button>
 
-                <div style={{ borderTop: '1px solid var(--border)', width: '100%', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ borderTop: '1px solid var(--border)', width: '100%', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                   <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    Шаг 2: Вставьте Answer токен со второго устройства:
+                    Шаг 2: Вставьте ответный код с Устройства Б:
                   </p>
                   <textarea
-                    placeholder="Вставьте Answer токен здесь..."
+                    placeholder="Вставьте ответный код сюда..."
                     rows={2}
                     value={sdpToInput}
                     onChange={(e) => setSdpToInput(e.target.value)}
                     style={{ fontSize: '12px' }}
                   />
-                  <button type="button" className="btn-primary" onClick={submitHostAnswer} style={{ padding: '8px 12px', fontSize: '13px' }}>
-                    Применить и Соединить
+                  <button type="button" className="btn-primary" onClick={submitHostAnswer} style={{ padding: '8px 12px', fontSize: '13px', boxShadow: 'none' }}>
+                    Подтвердить и соединить
                   </button>
                 </div>
               </div>
@@ -602,36 +579,36 @@ export const SettingsTab: React.FC = () => {
                 {!sdpAnswer ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     <p style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                      Шаг 1: Вставьте Offer токен с Хост-устройства (отсканированный или скопированный):
+                      Шаг 1: Вставьте код приглашения с Устройства А:
                     </p>
                     <textarea
-                      placeholder="Вставьте Offer токен сюда..."
+                      placeholder="Вставьте код приглашения..."
                       rows={2}
                       value={sdpToInput}
                       onChange={(e) => setSdpToInput(e.target.value)}
                       style={{ fontSize: '12px' }}
                     />
-                    <button type="button" className="btn-primary" onClick={submitClientOffer} style={{ padding: '8px 12px', fontSize: '13px' }}>
-                      Создать ответный Answer токен
+                    <button type="button" className="btn-primary" onClick={submitClientOffer} style={{ padding: '8px 12px', fontSize: '13px', boxShadow: 'none' }}>
+                      Создать ответный код
                     </button>
                   </div>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-                    <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                      Шаг 2: Покажите этот Answer QR-код хосту (или скопируйте его токен).
+                    <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                      Шаг 2: Покажите этот ответный код Устройству А (или скопируйте его).
                     </p>
-                    <QRCodeSVG value={sdpAnswer} size={200} />
+                    <QRCodeSVG value={sdpAnswer} size={180} />
                     <button
                       type="button"
                       className="btn-secondary"
                       onClick={() => {
                         navigator.clipboard.writeText(sdpAnswer);
-                        alert('Токен скопирован в буфер обмена!');
+                        alert('Ответный токен скопирован!');
                       }}
                       style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '6px' }}
                     >
                       <Copy size={12} />
-                      Копировать Answer токен
+                      Копировать ответный код
                     </button>
                   </div>
                 )}

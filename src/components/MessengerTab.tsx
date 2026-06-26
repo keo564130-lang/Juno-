@@ -1,15 +1,31 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { db, type Chat, type Message, generateUUID } from '../db/db';
+import { db, type Chat, type Message, type Profile, generateUUID } from '../db/db';
 import { getLocalSession } from '../db/supabaseClient';
 import { runSync } from '../db/syncEngine';
-import { MessageSquare, Send, Clock, Check, Plus, ArrowLeft, Users, Radio, AlertCircle } from 'lucide-react';
+import {
+  MessageSquare,
+  Send,
+  Clock,
+  Check,
+  Plus,
+  ArrowLeft,
+  Users,
+  Radio,
+  Search,
+  UserPlus
+} from 'lucide-react';
 
 export const MessengerTab: React.FC = () => {
   const [chats, setChats] = useState<Chat[]>([]);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessageText, setNewMessageText] = useState('');
   
+  // Navigation mode: 'chats' or 'contacts'
+  const [sidebarMode, setSidebarMode] = useState<'chats' | 'contacts'>('chats');
+  const [searchQuery, setSearchQuery] = useState('');
+
   // Chat creation state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newChatName, setNewChatName] = useState('');
@@ -29,9 +45,21 @@ export const MessengerTab: React.FC = () => {
       setChats(allChats);
     };
 
+    // Live query contacts (profiles) excluding current user
+    const loadProfiles = async () => {
+      const allProfiles = await db.profiles.toArray();
+      setProfiles(allProfiles.filter(p => p.id !== session?.id));
+    };
+
     loadChats();
-    const chatInterval = setInterval(loadChats, 1500);
-    return () => clearInterval(chatInterval);
+    loadProfiles();
+
+    const interval = setInterval(() => {
+      loadChats();
+      loadProfiles();
+    }, 1500);
+
+    return () => clearInterval(interval);
   }, []);
 
   // Query messages when activeChatId changes
@@ -100,6 +128,52 @@ export const MessengerTab: React.FC = () => {
     runSync();
   };
 
+  // Start chat with a contact from list
+  const handleStartContactChat = async (contact: Profile) => {
+    // Check if direct chat already exists with this name (simplification)
+    const existing = chats.find(c => c.name === contact.username && c.type === 'direct');
+    
+    if (existing) {
+      setActiveChatId(existing.id);
+      setSidebarMode('chats');
+      setSearchQuery('');
+      return;
+    }
+
+    // Otherwise create a new direct chat
+    const newChatId = generateUUID();
+    const newChat: Chat = {
+      id: newChatId,
+      name: contact.username,
+      type: 'direct',
+      created_at: new Date().toISOString(),
+    };
+
+    await db.chats.put(newChat);
+    await db.outbox.put({
+      type: 'create_chat',
+      payload: newChat,
+      created_at: Date.now(),
+    });
+
+    const startMsg: Message = {
+      id: generateUUID(),
+      chat_id: newChatId,
+      sender_id: 'system',
+      sender_name: 'Система',
+      content: `Начат диалог с пользователем ${contact.username}`,
+      created_at: new Date().toISOString(),
+      sync_status: 'synced',
+    };
+    await db.messages.put(startMsg);
+
+    setActiveChatId(newChatId);
+    setSidebarMode('chats');
+    setSearchQuery('');
+    
+    runSync();
+  };
+
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMessageText.trim() || !activeChatId || !currentUser) return;
@@ -144,24 +218,19 @@ export const MessengerTab: React.FC = () => {
     }
   };
 
-  if (!currentUser) {
-    return (
-      <div className="scrollable" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}>
-        <div className="card" style={{ textAlign: 'center', padding: '32px', maxWidth: '400px' }}>
-          <AlertCircle size={40} style={{ margin: '0 auto 12px', color: 'var(--accent)' }} />
-          <h2 style={{ fontSize: '18px', marginBottom: '8px' }}>Вход не выполнен</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '14px', marginBottom: '16px' }}>
-            Пожалуйста, перейдите во вкладку «Другое» и настройте свой профиль, чтобы общаться.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  // Filter sidebar items
+  const filteredChats = chats.filter(chat =>
+    chat.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const filteredContacts = profiles.filter(profile =>
+    profile.username.toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
     <div style={{ display: 'flex', height: '100%', overflow: 'hidden', position: 'relative' }}>
       
-      {/* Chats List sidebar - visible if no active chat selected (mobile) or always (desktop) */}
+      {/* Sidebar List */}
       <div
         style={{
           display: activeChatId ? 'none' : 'flex',
@@ -171,75 +240,171 @@ export const MessengerTab: React.FC = () => {
           backgroundColor: 'var(--bg-secondary)',
           height: '100%',
         }}
-        className="chats-sidebar-desktop" // handled by responsive styling later
+        className="chats-sidebar-desktop"
       >
-        <div style={{ padding: '16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2 style={{ fontSize: '18px', margin: 0, fontWeight: '700' }}>Мессенджер</h2>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--accent-light)',
-              color: 'var(--accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Plus size={18} />
-          </button>
+        <div style={{ padding: '16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <h2 style={{ fontSize: '20px', margin: 0, fontWeight: '800', color: 'var(--text-primary)' }}>Сообщения</h2>
+            <button
+              onClick={() => setShowCreateModal(true)}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                backgroundColor: 'var(--accent-light)',
+                color: 'var(--accent)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+              title="Создать группу/канал"
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+
+          {/* Sub-tab Switcher: Chats vs Contacts */}
+          <div style={{ display: 'flex', borderBottom: '1px solid var(--border)', paddingBottom: '4px' }}>
+            <button
+              onClick={() => { setSidebarMode('chats'); setSearchQuery(''); }}
+              style={{
+                flex: 1, padding: '6px', background: 'none', fontSize: '13px', fontWeight: 'bold',
+                color: sidebarMode === 'chats' ? 'var(--accent)' : 'var(--text-secondary)',
+                borderBottom: sidebarMode === 'chats' ? '2px solid var(--accent)' : 'none',
+              }}
+            >
+              Диалоги ({chats.length})
+            </button>
+            <button
+              onClick={() => { setSidebarMode('contacts'); setSearchQuery(''); }}
+              style={{
+                flex: 1, padding: '6px', background: 'none', fontSize: '13px', fontWeight: 'bold',
+                color: sidebarMode === 'contacts' ? 'var(--accent)' : 'var(--text-secondary)',
+                borderBottom: sidebarMode === 'contacts' ? '2px solid var(--accent)' : 'none',
+              }}
+            >
+              Контакты ({profiles.length})
+            </button>
+          </div>
+
+          {/* Search bar */}
+          <div className="search-container" style={{ marginBottom: 0, padding: '6px 12px' }}>
+            <Search size={16} style={{ color: 'var(--text-secondary)' }} />
+            <input
+              type="text"
+              placeholder={sidebarMode === 'chats' ? "Поиск чатов и каналов..." : "Поиск по контактам..."}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="search-input"
+              style={{ fontSize: '13px' }}
+            />
+          </div>
         </div>
 
-        {/* List */}
-        <div style={{ flex: 1, overflowY: 'auto' }}>
-          {chats.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-tertiary)' }}>
-              <p>Нет активных диалогов. Создайте чат или канал!</p>
-            </div>
-          ) : (
-            chats.map(chat => (
-              <div
-                key={chat.id}
-                onClick={() => setActiveChatId(chat.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '16px',
-                  borderBottom: '1px solid var(--border)',
-                  cursor: 'pointer',
-                  backgroundColor: activeChatId === chat.id ? 'var(--bg-primary)' : 'transparent',
-                  transition: 'var(--transition)',
-                }}
-              >
+        {/* List Content */}
+        <div style={{ flex: 1, overflowY: 'auto' }} className="chats-list">
+          {sidebarMode === 'chats' ? (
+            /* Chats List */
+            filteredChats.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-tertiary)' }}>
+                <p>{searchQuery ? 'Чаты не найдены.' : 'Нет активных переписок.'}</p>
+                {!searchQuery && (
+                  <button
+                    onClick={() => setSidebarMode('contacts')}
+                    className="btn-secondary"
+                    style={{ marginTop: '12px', padding: '6px 12px', fontSize: '12px' }}
+                  >
+                    Открыть Контакты
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredChats.map(chat => (
                 <div
+                  key={chat.id}
+                  onClick={() => setActiveChatId(chat.id)}
                   style={{
-                    width: '40px',
-                    height: '40px',
-                    borderRadius: '50%',
-                    backgroundColor: 'var(--border)',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    gap: '12px',
+                    padding: '14px 16px',
+                    borderBottom: '1px solid var(--border)',
+                    cursor: 'pointer',
+                    backgroundColor: activeChatId === chat.id ? 'var(--accent-light)' : 'transparent',
+                    transition: 'var(--transition)',
                   }}
                 >
-                  {getChatIcon(chat.type)}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: '600', fontSize: '15px', color: 'var(--text-primary)' }}>{chat.name}</div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
-                    {chat.type === 'direct' ? 'личный диалог' : chat.type === 'group' ? 'группа' : 'канал'}
+                  <div
+                    style={{
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--bg-tertiary)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {getChatIcon(chat.type)}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: '700', fontSize: '15px', color: 'var(--text-primary)' }}>{chat.name}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
+                      {chat.type === 'direct' ? 'личный чат' : chat.type === 'group' ? 'групповой чат' : 'канал'}
+                    </div>
                   </div>
                 </div>
+              ))
+            )
+          ) : (
+            /* Contacts List */
+            filteredContacts.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-tertiary)' }}>
+                <p>{searchQuery ? 'Контакты не найдены.' : 'Список контактов пуст.'}</p>
               </div>
-            ))
+            ) : (
+              filteredContacts.map(profile => (
+                <div
+                  key={profile.id}
+                  onClick={() => handleStartContactChat(profile)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '14px 16px',
+                    borderBottom: '1px solid var(--border)',
+                    cursor: 'pointer',
+                    transition: 'var(--transition)',
+                  }}
+                  className="contact-item"
+                >
+                  <div
+                    style={{
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '50%',
+                      backgroundColor: 'var(--accent-light)',
+                      color: 'var(--accent)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 'bold',
+                    }}
+                  >
+                    {profile.username[0].toUpperCase()}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: '700', fontSize: '15px', color: 'var(--text-primary)' }}>{profile.username}</div>
+                  </div>
+                  <UserPlus size={16} style={{ color: 'var(--text-secondary)' }} />
+                </div>
+              ))
+            )
           )}
         </div>
       </div>
 
-      {/* Chat Room view */}
+      {/* Chat Room */}
       {activeChatId && activeChat ? (
         <div style={{ display: 'flex', flexDirection: 'column', flex: 1, height: '100%', backgroundColor: 'var(--bg-primary)' }}>
           {/* Header */}
@@ -255,7 +420,7 @@ export const MessengerTab: React.FC = () => {
             }}
           >
             <button
-              onClick={() => setActiveChatId(null)}
+              onClick={() => { setActiveChatId(null); setSearchQuery(''); }}
               style={{ background: 'none', color: 'var(--text-primary)', display: 'flex', alignItems: 'center' }}
             >
               <ArrowLeft size={20} />
@@ -276,20 +441,20 @@ export const MessengerTab: React.FC = () => {
             <div>
               <div style={{ fontWeight: '700', fontSize: '15px', color: 'var(--text-primary)' }}>{activeChat.name}</div>
               <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
-                {activeChat.type === 'channel' ? 'Подписчики' : 'В сети'}
+                {activeChat.type === 'channel' ? 'Канал вещания' : 'Активный диалог'}
               </div>
             </div>
           </div>
 
           {/* Messages list */}
-          <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }} className="messages-list">
             {messages.map(msg => {
               const isMe = msg.sender_id === currentUser.id;
               const isSystem = msg.sender_id === 'system';
 
               if (isSystem) {
                 return (
-                  <div key={msg.id} style={{ alignSelf: 'center', backgroundColor: 'var(--border)', color: 'var(--text-secondary)', padding: '4px 12px', borderRadius: '12px', fontSize: '11px' }}>
+                  <div key={msg.id} style={{ alignSelf: 'center', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)', padding: '4px 12px', borderRadius: '12px', fontSize: '11px', border: '1px solid var(--border)' }}>
                     {msg.content}
                   </div>
                 );
@@ -310,20 +475,17 @@ export const MessengerTab: React.FC = () => {
                     {msg.sender_name}
                   </div>
                   <div
+                    className="message-bubble"
                     style={{
                       backgroundColor: isMe ? 'var(--accent)' : 'var(--bg-secondary)',
                       color: isMe ? '#ffffff' : 'var(--text-primary)',
-                      padding: '10px 14px',
                       borderRadius: isMe ? '16px 16px 2px 16px' : '16px 16px 16px 2px',
-                      boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                      fontSize: '14px',
-                      position: 'relative',
-                      wordBreak: 'break-word',
+                      border: isMe ? 'none' : '1px solid var(--border)',
                     }}
                   >
-                    {msg.content}
+                    <div>{msg.content}</div>
                     
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', marginTop: '4px', fontSize: '9px', opacity: 0.8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '4px', fontSize: '9px', opacity: 0.75, marginTop: '2px' }}>
                       <span>
                         {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
@@ -340,8 +502,7 @@ export const MessengerTab: React.FC = () => {
             <div ref={messageEndRef} />
           </div>
 
-          {/* Message input footer */}
-          {/* If it's a channel, only the channel creator (or anyone for test purposes, let's allow typing but add a tag) can post */}
+          {/* Footer input */}
           <form
             onSubmit={handleSendMessage}
             style={{
@@ -356,7 +517,7 @@ export const MessengerTab: React.FC = () => {
           >
             <input
               type="text"
-              placeholder={activeChat.type === 'channel' ? 'Написать сообщение в канал...' : 'Написать сообщение...'}
+              placeholder={activeChat.type === 'channel' ? 'Написать в канал...' : 'Написать сообщение...'}
               value={newMessageText}
               onChange={(e) => setNewMessageText(e.target.value)}
               style={{ flex: 1, padding: '10px 16px', borderRadius: '24px' }}
@@ -375,44 +536,32 @@ export const MessengerTab: React.FC = () => {
                 justifyContent: 'center',
               }}
             >
-              <Send size={18} />
+              <Send size={18} style={{ transform: 'translateX(1px)' }} />
             </button>
           </form>
         </div>
       ) : (
         // Desktop placeholder
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', backgroundColor: 'var(--bg-primary)' }} className="chat-placeholder-desktop">
-          <MessageSquare size={48} style={{ color: 'var(--text-tertiary)', marginBottom: '12px' }} />
-          <p style={{ color: 'var(--text-secondary)' }}>Выберите диалог, чтобы начать общение</p>
+          <div style={{ textAlign: 'center' }}>
+            <MessageSquare size={48} style={{ color: 'var(--text-tertiary)', marginBottom: '12px', opacity: 0.6 }} />
+            <p style={{ color: 'var(--text-secondary)', fontSize: '15px' }}>Выберите чат или откройте список контактов, чтобы начать диалог.</p>
+          </div>
         </div>
       )}
 
       {/* Create Chat Modal */}
       {showCreateModal && (
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
-            zIndex: 100,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-        >
+        <div className="modal-overlay">
           <form
             onSubmit={handleCreateChat}
-            className="card"
-            style={{ width: '100%', maxWidth: '360px', display: 'flex', flexDirection: 'column', gap: '16px', backgroundColor: 'var(--bg-secondary)' }}
+            className="modal-content"
+            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
           >
-            <h3 style={{ fontSize: '18px', fontWeight: '700', color: 'var(--text-primary)' }}>Создать диалог</h3>
+            <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'var(--text-primary)' }}>Создать диалог</h3>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <label style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600' }}>Название</label>
+              <label style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600' }}>Название чата / канала</label>
               <input
                 type="text"
                 placeholder="Введите название..."
@@ -427,7 +576,6 @@ export const MessengerTab: React.FC = () => {
               <select
                 value={newChatType}
                 onChange={(e) => setNewChatType(e.target.value as any)}
-                style={{ padding: '10px 12px' }}
               >
                 <option value="direct">Личный (1-на-1)</option>
                 <option value="group">Групповой чат</option>
@@ -440,14 +588,12 @@ export const MessengerTab: React.FC = () => {
                 type="button"
                 className="btn-secondary"
                 onClick={() => setShowCreateModal(false)}
-                style={{ padding: '8px 16px', fontSize: '14px' }}
               >
                 Отмена
               </button>
               <button
                 type="submit"
                 className="btn-primary"
-                style={{ padding: '8px 16px', fontSize: '14px' }}
               >
                 Создать
               </button>
