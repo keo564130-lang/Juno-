@@ -15,10 +15,14 @@ import {
   UserPlus
 } from 'lucide-react';
 
-export const MessengerTab: React.FC = () => {
+interface MessengerTabProps {
+  activeChatId: string | null;
+  setActiveChatId: (id: string | null) => void;
+}
+
+export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setActiveChatId }) => {
   const [chats, setChats] = useState<Chat[]>([]);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessageText, setNewMessageText] = useState('');
   
@@ -232,15 +236,14 @@ export const MessengerTab: React.FC = () => {
       
       {/* Sidebar List */}
       <div
+        className={`chats-sidebar-desktop ${activeChatId ? 'hidden-mobile' : ''}`}
         style={{
-          display: activeChatId ? 'none' : 'flex',
+          display: 'flex',
           flexDirection: 'column',
-          width: '100%',
           borderRight: '1px solid var(--border)',
           backgroundColor: 'var(--bg-secondary)',
           height: '100%',
         }}
-        className="chats-sidebar-desktop"
       >
         <div style={{ padding: '16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

@@ -333,12 +333,25 @@ export const SettingsTab: React.FC = () => {
             {showQrAuthCode && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginTop: '12px', padding: '16px', border: '1px dashed var(--border)', borderRadius: '12px' }}>
                 <p style={{ fontSize: '12px', textAlign: 'center', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
-                  Покажите этот код другому своему устройству (например, компьютеру), чтобы мгновенно войти в ваш профиль на нем.
+                  Отсканируйте код камерой телефона для мгновенного входа на другом устройстве, или скопируйте текстовый токен ниже:
                 </p>
                 <QRCodeSVG
-                  value={JSON.stringify({ action: 'login', id: currentUser.id, username: currentUser.username })}
+                  value={`${window.location.origin}/?login_token=${btoa(JSON.stringify({ id: currentUser.id, username: currentUser.username }))}`}
                   size={160}
                 />
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    const token = btoa(JSON.stringify({ action: 'login', id: currentUser.id, username: currentUser.username }));
+                    navigator.clipboard.writeText(token);
+                    alert('Токен авторизации скопирован!');
+                  }}
+                  style={{ padding: '6px 12px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Copy size={12} />
+                  Копировать текстовый токен
+                </button>
               </div>
             )}
           </div>

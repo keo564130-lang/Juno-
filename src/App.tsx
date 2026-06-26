@@ -29,6 +29,7 @@ function App() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   
   // Post Creator Modal state
   const [showPostModal, setShowPostModal] = useState(false);
@@ -64,6 +65,27 @@ function App() {
     // 3. Load active session
     const session = getLocalSession();
     setCurrentUser(session);
+
+    // Detect login token in URL (e.g. from scanned QR code)
+    const urlParams = new URLSearchParams(window.location.search);
+    const loginToken = urlParams.get('login_token');
+    if (loginToken) {
+      try {
+        const decoded = JSON.parse(atob(loginToken));
+        if (decoded.id && decoded.username) {
+          saveLocalSession(decoded);
+          setCurrentUser(decoded);
+          db.profiles.put({
+            id: decoded.id,
+            username: decoded.username,
+            updated_at: Date.now()
+          });
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+      } catch (e) {
+        console.error('Failed to parse auto-login token:', e);
+      }
+    }
 
     // 4. Network status listeners
     const checkNetwork = () => {
@@ -241,7 +263,7 @@ function App() {
       case 'feed':
         return <FeedTab />;
       case 'messenger':
-        return <MessengerTab />;
+        return <MessengerTab activeChatId={activeChatId} setActiveChatId={setActiveChatId} />;
       case 'settings':
         return <SettingsTab />;
       default:
@@ -374,7 +396,7 @@ function App() {
               {authMode === 'login' && (
                 <div style={{ borderTop: '1px solid var(--border)', paddingTop: '16px', marginTop: '4px' }}>
                   <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', textAlign: 'center' }}>
-                    Или вставьте код быстрого входа с телефона:
+                    Быстрый вход по ссылке/коду с другого устройства:
                   </p>
                   <div style={{ display: 'flex', gap: '8px' }}>
                     <input
@@ -411,6 +433,8 @@ function App() {
       </div>
     );
   }
+
+  const showBottomNav = activeTab !== 'messenger' || !activeChatId;
 
   // Active Authenticated App View
   return (
@@ -488,31 +512,33 @@ function App() {
         )}
 
         {/* Navigation Bar (Mobile / Responsive Bottom Bar) */}
-        <nav className="nav-container">
-          <button
-            className={`nav-item ${activeTab === 'feed' ? 'active' : ''}`}
-            onClick={() => setActiveTab('feed')}
-          >
-            <Rss size={20} />
-            <span>Главная</span>
-          </button>
-          
-          <button
-            className={`nav-item ${activeTab === 'messenger' ? 'active' : ''}`}
-            onClick={() => setActiveTab('messenger')}
-          >
-            <MessageSquare size={20} />
-            <span>Чаты</span>
-          </button>
-          
-          <button
-            className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => setActiveTab('settings')}
-          >
-            <MoreHorizontal size={20} />
-            <span>Другое</span>
-          </button>
-        </nav>
+        {showBottomNav && (
+          <nav className="nav-container">
+            <button
+              className={`nav-item ${activeTab === 'feed' ? 'active' : ''}`}
+              onClick={() => setActiveTab('feed')}
+            >
+              <Rss size={20} />
+              <span>Главная</span>
+            </button>
+            
+            <button
+              className={`nav-item ${activeTab === 'messenger' ? 'active' : ''}`}
+              onClick={() => setActiveTab('messenger')}
+            >
+              <MessageSquare size={20} />
+              <span>Чаты</span>
+            </button>
+            
+            <button
+              className={`nav-item ${activeTab === 'settings' ? 'active' : ''}`}
+              onClick={() => setActiveTab('settings')}
+            >
+              <MoreHorizontal size={20} />
+              <span>Другое</span>
+            </button>
+          </nav>
+        )}
 
         {/* Create Post Modal */}
         {showPostModal && (
