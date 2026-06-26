@@ -515,7 +515,7 @@ export const MessengerTab: React.FC<MessengerTabProps> = ({ activeChatId, setAct
               display: 'flex',
               gap: '8px',
               alignItems: 'center',
-              paddingBottom: 'calc(12px + var(--safe-bottom))',
+              paddingBottom: 'calc(26px + var(--safe-bottom))',
             }}
           >
             <input

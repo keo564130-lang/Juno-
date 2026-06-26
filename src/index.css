@@ -160,7 +160,7 @@ body {
   border-top: 1px solid var(--border);
   display: flex;
   justify-content: space-around;
-  padding-bottom: calc(10px + var(--safe-bottom));
+  padding-bottom: calc(24px + var(--safe-bottom));
   padding-top: 10px;
   width: 100%;
   z-index: 10;
